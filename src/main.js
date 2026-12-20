@@ -8,12 +8,15 @@ const app = document.querySelector('#app');
 let selected = null;
 let legalTargets = [];
 let flipped = false;
+
 let seconds = 300;
 let increment = 0;
 let whiteTime = seconds;
 let blackTime = seconds;
+
 let activeClock = 'w';
 let timer = null;
+let gameOverByTime = false;
 
 const timeControls = {
   '2+1': [120, 1],
@@ -27,6 +30,7 @@ app.innerHTML = `
     <div class="brand">♟ CHESS ARENA</div>
     <span class="online">LOCAL GAME</span>
   </header>
+
   <main>
     <section class="game">
       <div class="players">
@@ -35,7 +39,9 @@ app.innerHTML = `
           <strong id="black-clock">05:00</strong>
         </div>
       </div>
+
       <div id="board" class="board"></div>
+
       <div class="players">
         <div class="player">
           <span>♔ White</span>
@@ -43,8 +49,10 @@ app.innerHTML = `
         </div>
       </div>
     </section>
+
     <aside class="panel">
       <h2 id="status">White to move</h2>
+
       <label for="control">Time control</label>
       <select id="control">
         <option>2+1</option>
@@ -52,13 +60,16 @@ app.innerHTML = `
         <option selected>5+0</option>
         <option>10+0</option>
       </select>
+
       <div class="actions">
         <button id="new">New game</button>
         <button id="undo">Undo move</button>
         <button id="flip">Flip board</button>
       </div>
+
       <h3>Move history</h3>
       <ol id="moves" class="moves"></ol>
+
       <p class="note">Two-player game on one device.</p>
     </aside>
   </main>
@@ -73,7 +84,7 @@ const symbols = {
   bb: '♝', bn: '♞', bp: '♟'
 };
 
-const filesAxis = ['a','b','c','d','e','f','g','h'];
+const filesAxis = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
 function fmt(n) {
   const m = Math.floor(n / 60).toString().padStart(2, '0');
@@ -93,6 +104,9 @@ function stopClock() {
 
 function startClock() {
   stopClock();
+
+  if (gameOverByTime || game.isGameOver()) return;
+
   activeClock = game.turn();
 
   timer = setInterval(() => {
@@ -105,9 +119,20 @@ function startClock() {
     updateClocks();
 
     if (whiteTime <= 0 || blackTime <= 0) {
+      if (activeClock === 'w') whiteTime = 0;
+      else blackTime = 0;
+
+      updateClocks();
       stopClock();
+
+      gameOverByTime = true;
+
       document.querySelector('#status').textContent =
         `${activeClock === 'w' ? 'White' : 'Black'} ran out of time`;
+
+      selected = null;
+      legalTargets = [];
+      render();
     }
   }, 1000);
 }
@@ -116,8 +141,8 @@ function render() {
   boardEl.innerHTML = '';
 
   const ranks = flipped
-    ? [1,2,3,4,5,6,7,8]
-    : [8,7,6,5,4,3,2,1];
+    ? [1, 2, 3, 4, 5, 6, 7, 8]
+    : [8, 7, 6, 5, 4, 3, 2, 1];
 
   const cols = flipped
     ? [...filesAxis].reverse()
@@ -157,13 +182,19 @@ function render() {
     }
   }
 
-  const status = game.isCheckmate()
-    ? `Checkmate — ${game.turn() === 'w' ? 'Black' : 'White'} wins`
-    : game.isDraw()
-    ? 'Draw'
-    : game.isCheck()
-    ? `${game.turn() === 'w' ? 'White' : 'Black'} is in check`
-    : `${game.turn() === 'w' ? 'White' : 'Black'} to move`;
+  let status;
+
+  if (gameOverByTime) {
+    status = `${activeClock === 'w' ? 'White' : 'Black'} ran out of time`;
+  } else if (game.isCheckmate()) {
+    status = `Checkmate — ${game.turn() === 'w' ? 'Black' : 'White'} wins`;
+  } else if (game.isDraw()) {
+    status = 'Draw';
+  } else if (game.isCheck()) {
+    status = `${game.turn() === 'w' ? 'White' : 'Black'} is in check`;
+  } else {
+    status = `${game.turn() === 'w' ? 'White' : 'Black'} to move`;
+  }
 
   document.querySelector('#status').textContent = status;
 
@@ -174,7 +205,7 @@ function render() {
 }
 
 function onSquare(square) {
-  if (game.isGameOver()) return;
+  if (game.isGameOver() || gameOverByTime) return;
 
   if (selected && legalTargets.includes(square)) {
     const move = game.move({
@@ -194,8 +225,8 @@ function onSquare(square) {
       legalTargets = [];
 
       render();
-      startClock();
       updateClocks();
+      startClock();
       return;
     }
   }
@@ -219,10 +250,12 @@ function onSquare(square) {
 
 function reset() {
   stopClock();
+
   game.reset();
 
   selected = null;
   legalTargets = [];
+  gameOverByTime = false;
 
   whiteTime = seconds;
   blackTime = seconds;
@@ -240,10 +273,17 @@ document.querySelector('#control').addEventListener('change', e => {
 document.querySelector('#new').addEventListener('click', reset);
 
 document.querySelector('#undo').addEventListener('click', () => {
-  game.undo();
-  selected = null;
-  legalTargets = [];
-  render();
+  if (gameOverByTime) return;
+
+  const move = game.undo();
+
+  if (move) {
+    selected = null;
+    legalTargets = [];
+    render();
+    updateClocks();
+    startClock();
+  }
 });
 
 document.querySelector('#flip').addEventListener('click', () => {
@@ -256,4 +296,3 @@ document.querySelector('#flip').addEventListener('click', () => {
 updateClocks();
 render();
 startClock();
-
