@@ -19,6 +19,12 @@ jobs:
         with:
           node-version: 20
 
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Install dependencies
         run: npm install
 
@@ -42,4 +48,3 @@ jobs:
         with:
           name: chess-arena-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-
